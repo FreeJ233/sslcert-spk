@@ -1,0 +1,50 @@
+#!/bin/sh
+# 到点 · 群晖 SSL 证书自动续期 —— 起停脚本
+
+PKG_DIR="/var/packages/sslcert/target"
+VAR_DIR="/var/packages/sslcert/var"
+RUN_DIR="${VAR_DIR}/run"
+PID_FILE="${RUN_DIR}/server.pid"
+LOG_FILE="${VAR_DIR}/log/certd.log"
+PY="/usr/bin/python3"
+
+is_running() {
+    [ -f "$PID_FILE" ] || return 1
+    pid=$(cat "$PID_FILE" 2>/dev/null)
+    [ -n "$pid" ] || return 1
+    kill -0 "$pid" 2>/dev/null
+}
+
+start() {
+    if is_running; then return 0; fi
+    mkdir -p "$RUN_DIR" "$VAR_DIR/log"
+    cd "$PKG_DIR/app" || return 1
+    nohup "$PY" "$PKG_DIR/app/server.py" >> "$LOG_FILE" 2>&1 &
+    echo $! > "$PID_FILE"
+    sleep 1
+    is_running
+}
+
+stop() {
+    if is_running; then
+        pid=$(cat "$PID_FILE")
+        kill "$pid" 2>/dev/null
+        i=0
+        while [ $i -lt 20 ]; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.5
+            i=$((i + 1))
+        done
+        kill -9 "$pid" 2>/dev/null
+    fi
+    rm -f "$PID_FILE"
+    return 0
+}
+
+case "$1" in
+    start)   start ;;
+    stop)    stop ;;
+    restart) stop; sleep 1; start ;;
+    status)  if is_running; then exit 0; else exit 3; fi ;;
+esac
+exit 0
