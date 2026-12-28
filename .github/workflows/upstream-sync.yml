@@ -1,7 +1,7 @@
 # 监测上游 acme.sh：发现更新 → 同步到 src/app/acme → 递增版本号 → 打包 SPK → 发布 Release
 #
 # 触发方式：
-#   - schedule：每天 03:23（北京时间）自动检查一次
+#   - schedule：每月 1 次（北京时间每月 2 号 03:23）自动检查一次
 #   - workflow_dispatch：Actions 页面手动触发
 #       force   = true  即使上游没变化，也强制重新打包发布
 #       dry_run = true  只跑「同步 + 打包」，不提交、不发布（验证用）
@@ -9,7 +9,7 @@ name: 同步上游 acme.sh 并发布
 
 on:
   schedule:
-    - cron: "23 19 * * *" # UTC 19:23 = 北京时间 03:23
+    - cron: "23 19 1 * *" # 每月一次：UTC 每月 1 日 19:23 = 北京时间 2 日 03:23
   workflow_dispatch:
     inputs:
       force:
