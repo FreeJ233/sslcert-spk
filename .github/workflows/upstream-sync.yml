@@ -1,0 +1,165 @@
+# 监测上游 acme.sh：发现更新 → 同步到 src/app/acme → 递增版本号 → 打包 SPK → 发布 Release
+#
+# 触发方式：
+#   - schedule：每天 03:23（北京时间）自动检查一次
+#   - workflow_dispatch：Actions 页面手动触发
+#       force   = true  即使上游没变化，也强制重新打包发布
+#       dry_run = true  只跑「同步 + 打包」，不提交、不发布（验证用）
+name: 同步上游 acme.sh 并发布
+
+on:
+  schedule:
+    - cron: "23 19 * * *" # UTC 19:23 = 北京时间 03:23
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "强制打包发布（即使上游没有变化）"
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: "只验证同步 + 打包，不提交、不发布"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: acmesh-official/acme.sh
+  UPSTREAM_REF: master
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: 下载上游 acme.sh
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://codeload.github.com/${UPSTREAM_REPO}/tar.gz/refs/heads/${UPSTREAM_REF}" -o /tmp/acme-upstream.tar.gz
+          rm -rf /tmp/acme-upstream && mkdir -p /tmp/acme-upstream
+          tar xzf /tmp/acme-upstream.tar.gz -C /tmp/acme-upstream --strip-components=1
+          echo "上游 acme.sh 版本：$(grep -m1 '^VER=' /tmp/acme-upstream/acme.sh)"
+
+      - name: 同步上游到 src/app/acme
+        id: sync
+        run: |
+          set -euo pipefail
+          UP=/tmp/acme-upstream
+          DST=src/app/acme
+
+          OLD_VER=$(grep -m1 '^VER=' "$DST/acme.sh" | cut -d= -f2 | tr -d '"')
+          NEW_VER=$(grep -m1 '^VER=' "$UP/acme.sh" | cut -d= -f2 | tr -d '"')
+
+          rm -rf "$DST"
+          mkdir -p "$DST/deploy"
+          cp "$UP/acme.sh" "$DST/acme.sh"
+          cp "$UP/LICENSE.md" "$DST/LICENSE.md"
+          cp -r "$UP/dnsapi" "$DST/dnsapi"
+          if [ -f "$UP/deploy/synology_dsm.sh" ]; then
+            cp "$UP/deploy/synology_dsm.sh" "$DST/deploy/synology_dsm.sh"
+          fi
+          # 仓库里所有文件都是 644，统一权限，避免仅因可执行位产生“假变更”
+          find "$DST" -type f -exec chmod 644 {} +
+
+          CHANGED=false
+          if [ -n "$(git status --porcelain -- "$DST")" ]; then CHANGED=true; fi
+          echo "old=$OLD_VER" >> "$GITHUB_OUTPUT"
+          echo "new=$NEW_VER" >> "$GITHUB_OUTPUT"
+          echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
+
+          if [ "$CHANGED" = "true" ]; then
+            echo "上游有更新：acme.sh $OLD_VER -> $NEW_VER"
+            git status --short -- "$DST" | head -30
+          else
+            echo "上游无变化（acme.sh $NEW_VER）"
+          fi
+
+          GO=false
+          if [ "$CHANGED" = "true" ] || [ "${{ inputs.force || false }}" = "true" ]; then GO=true; fi
+          echo "go=$GO" >> "$GITHUB_OUTPUT"
+
+      - name: 递增套件版本号
+        id: bump
+        if: steps.sync.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          CUR=$(grep -m1 '^VERSION = ' build.py | sed -E 's/^VERSION = "([^"]+)".*/\1/')
+          BASE=${CUR%-*}
+          REV=${CUR##*-}
+          while :; do
+            REV=$((REV + 1))
+            NEW="$BASE-$REV"
+            # 跳过已经打过 tag 的版本
+            if ! git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null 2>&1; then break; fi
+          done
+          sed -i -E "s/^VERSION = \"[^\"]+\"/VERSION = \"$NEW\"/" build.py
+          grep -m1 '^VERSION' build.py
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+
+      - name: 打包 SPK
+        if: steps.sync.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          python3 build.py
+          ls -l dist/
+
+      - name: 提交并打 tag
+        if: steps.sync.outputs.go == 'true' && inputs.dry_run != true
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: sync acme.sh ${{ steps.sync.outputs.old }} -> ${{ steps.sync.outputs.new }} (v${{ steps.bump.outputs.version }})"
+          git tag "v${{ steps.bump.outputs.version }}"
+          git push origin HEAD:main
+          git push origin "v${{ steps.bump.outputs.version }}"
+
+      - name: 创建 Release 并上传 SPK
+        if: steps.sync.outputs.go == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.bump.outputs.version }}
+          OLD: ${{ steps.sync.outputs.old }}
+          NEW: ${{ steps.sync.outputs.new }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/release-notes.md <<EOF
+          ## 到点 · SSLCert v${VER}
+
+          内置 acme.sh 已同步上游最新代码：\`${OLD}\` → \`${NEW}\`
+
+          - 同步内容：\`acme.sh\` 主脚本、\`dnsapi/\`（DNS 平台脚本）、\`deploy/synology_dsm.sh\`
+          - 两个架构：x86_64 / armv8，在 DSM 套件中心「手动安装」对应架构的 spk
+          - 使用说明见 [README](https://github.com/${{ github.repository }}#readme)
+          EOF
+          gh release create "v${VER}" \
+            "dist/sslcert_${VER}_x86_64.spk" \
+            "dist/sslcert_${VER}_armv8.spk" \
+            --title "v${VER}" \
+            --notes-file /tmp/release-notes.md
+
+      - name: 结果写入 Summary
+        if: always()
+        run: |
+          {
+            echo "### 上游同步结果"
+            echo ""
+            echo "- 上游 acme.sh：${{ steps.sync.outputs.old }} → ${{ steps.sync.outputs.new }}"
+            echo "- 是否变化：${{ steps.sync.outputs.changed }}"
+            echo "- 是否打包：${{ steps.sync.outputs.go }}"
+            echo "- 套件版本：${{ steps.bump.outputs.version }}"
+          } >> "$GITHUB_STEP_SUMMARY"
