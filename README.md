@@ -63,8 +63,21 @@ dist/               打好的 spk
 ## 构建
 
 ```bash
-python3 build.py     # 需要 python3；生成 dist/sslcert_1.0.0-7_{x86_64,armv8}.spk
+python3 build.py     # 需要 python3；生成 dist/sslcert_<VERSION>_{x86_64,armv8}.spk
 ```
+
+## 自动同步上游
+
+`.github/workflows/upstream-sync.yml` 每天 03:23（北京时间）检查一次上游
+[acmesh-official/acme.sh](https://github.com/acmesh-official/acme.sh) 的 master：
+
+- 上游有变化 → 把 `acme.sh`、`dnsapi/`、`deploy/synology_dsm.sh` 同步进 `src/app/acme/`
+  → 递增 `build.py` 里的 `VERSION` → 打包 x86_64 / armv8 两个 spk
+  → 提交 + 打 tag（`v<版本>`）+ 发布 Release（附件为两个 spk）
+- 上游没变化 → 什么都不做
+- 也可以在 Actions 页面手动触发（workflow_dispatch）：
+  - `force` 勾选：即使上游没变化也重新打包发布
+  - `dry_run` 勾选：只跑同步 + 打包，不提交、不发布
 
 ## 致谢 / 许可
 
