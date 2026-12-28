@@ -1,0 +1,14 @@
+{
+    ".url": {
+        "com.freej233.sslcert": {
+            "allUsers": true,
+            "desc": "到点 - 群晖 SSL 证书自动续期",
+            "icon": "images/sslcert_{0}.png",
+            "port": "6699",
+            "protocol": "http",
+            "title": "到点",
+            "type": "url",
+            "url": "/"
+        }
+    }
+}
