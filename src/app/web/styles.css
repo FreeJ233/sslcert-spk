@@ -359,6 +359,14 @@ button{ font-family: inherit; }
 /* ── 日志 + 侧栏 ── */
 .low{ display: grid; grid-template-columns: minmax(0,1.45fr) minmax(0,.85fr); gap: 56px; margin-top: 32px; }
 .logbox h3{ margin-bottom: 14px; }
+.log{
+  max-height: 336px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 10px;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.log::-webkit-scrollbar{ width: 6px; }
+.log::-webkit-scrollbar-thumb{ background: var(--line-2); border-radius: 99px; }
+.log::-webkit-scrollbar-track{ background: transparent; }
 .log-line{
   display: grid; grid-template-columns: 58px 7px minmax(0,1fr);
   gap: 12px; align-items: baseline;
