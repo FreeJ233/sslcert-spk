@@ -1,0 +1,7 @@
+#!/bin/sh
+PKGDIR="/var/packages/sslcert"
+mkdir -p "$PKGDIR/etc" "$PKGDIR/var/log" "$PKGDIR/var/run" "$PKGDIR/var/acme" "$PKGDIR/var/backups" 2>/dev/null
+chmod 700 "$PKGDIR/etc" 2>/dev/null
+chmod 600 "$PKGDIR/etc/config.json" 2>/dev/null
+chmod 600 "$PKGDIR/etc/secret" 2>/dev/null
+exit 0
