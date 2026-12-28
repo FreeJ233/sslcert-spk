@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>到点 · 群晖 SSL 证书自动续期</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23191C1E'/%3E%3Crect x='6' y='7' width='8' height='18' rx='1.5' fill='%23F1EDE0'/%3E%3Crect x='18' y='7' width='8' height='18' rx='1.5' fill='%23F1EDE0'/%3E%3Crect x='6' y='15.2' width='20' height='1.6' fill='%23191C1E'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/smiley-subset.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ═════════ 登录 ═════════ -->
+<section id="view-login" class="gate">
+  <header class="gate-top">
+    <span class="mark">到点</span>
+    <span class="gate-desc">给群晖的 SSL 证书自动续期</span>
+  </header>
+
+  <div class="gate-main">
+    <h1 class="gate-line">该续的时候，<br>自己会续。</h1>
+    <p class="gate-lede">DNS 里留一条 TXT 就验明正身，泛域名也行。到期前 30 天它自己换一张新的，再写回 DSM 的默认证书。</p>
+  </div>
+
+  <form id="login-form" class="gate-form" autocomplete="off">
+    <div class="gate-fld">
+      <label for="login-user">DSM 账号</label>
+      <input id="login-user" name="user" spellcheck="false" autocomplete="username">
+    </div>
+    <div class="gate-fld">
+      <label for="login-pass">密码</label>
+      <input id="login-pass" name="pass" type="password" autocomplete="current-password">
+    </div>
+    <button class="btn btn-ink" type="submit" id="login-btn">进入</button>
+    <p class="gate-err" id="login-err" role="alert"></p>
+    <p class="gate-tip">用 administrators 组里的 DSM 账号登录。</p>
+  </form>
+
+  <p class="gate-foot">到点 · 群晖套件 · 数据只存在这台 NAS 上</p>
+</section>
+
+<!-- ═════════ 外壳 ═════════ -->
+<div id="shell" class="shell hidden">
+
+  <header class="top">
+    <span class="mark">到点</span>
+    <span class="top-host" id="top-host">#</span>
+    <span class="top-user" id="top-user"></span>
+    <button id="btn-logout" class="linkish" type="button">退出</button>
+  </header>
+
+  <!-- ── 首次配置 ── -->
+  <section id="view-wizard" class="wz hidden">
+    <ol class="wz-steps" id="stepper">
+      <li class="wz-step is-active" data-step="1">
+        <span class="wz-no">1</span>
+        <span class="wz-tx"><b>证书写给谁</b><small>域名、邮箱、签发机构</small></span>
+      </li>
+      <li class="wz-step" data-step="2">
+        <span class="wz-no">2</span>
+        <span class="wz-tx"><b>连上 DNS 平台</b><small>谁去改那条 TXT 记录</small></span>
+      </li>
+      <li class="wz-step" data-step="3">
+        <span class="wz-no">3</span>
+        <span class="wz-tx"><b>签发并放进 DSM</b><small>确认之后开始</small></span>
+      </li>
+    </ol>
+
+    <div class="wz-main">
+
+      <button id="wz-back" class="btn btn-quiet wz-back hidden" type="button">← 返回仪表盘</button>
+
+      <!-- 第 1 步 -->
+      <div class="wz-pane" data-step="1">
+        <h2 class="h2">证书写给谁</h2>
+        <p class="lede">几个域名写在一起签。验证只改 DNS 里的 TXT 记录，不占 80 和 443 端口。</p>
+
+        <div class="fld">
+          <span class="fld-lb">域名</span>
+          <div class="chips" id="domain-chips"></div>
+          <div class="inrow">
+            <input id="domain-input" class="inp" placeholder="输入域名后回车，比如 example.com 或 *.example.com" spellcheck="false" aria-label="添加域名">
+            <button id="add-domain" class="btn btn-ghost" type="button">添加</button>
+          </div>
+        </div>
+
+        <div class="fld">
+          <label class="fld-lb" for="email">联系邮箱</label>
+          <input id="email" class="inp" placeholder="you@example.com" spellcheck="false">
+          <p class="hint">证书要出问题的时候，签发机构会往这儿发信。</p>
+        </div>
+
+        <div class="fld">
+          <span class="fld-lb">签发机构</span>
+          <div class="segs" id="acme" role="radiogroup" aria-label="签发机构">
+            <label><input type="radio" name="acme" value="letsencrypt" checked><span>Let's Encrypt</span></label>
+            <label><input type="radio" name="acme" value="zerossl"><span>ZeroSSL</span></label>
+          </div>
+        </div>
+
+        <div class="wz-act">
+          <button id="to-step-2" class="btn btn-ink" type="button">下一步：连 DNS 平台</button>
+        </div>
+      </div>
+
+      <!-- 第 2 步 -->
+      <div class="wz-pane" data-step="2" hidden>
+        <h2 class="h2">连上 DNS 平台</h2>
+        <p class="lede">签发和续期都靠它改 TXT 记录。凭据只存在这台 NAS 上，日志里也不会写出来。</p>
+
+        <div class="fld">
+          <span class="fld-lb">用哪一家</span>
+          <div class="prov" id="prov"></div>
+          <p class="hint" id="provider-hint"></p>
+        </div>
+
+        <div class="fld" id="cred-wrap">
+          <div id="cred-fields"></div>
+          <div class="test-row">
+            <button id="test-cred" class="btn btn-ghost" type="button">测试凭据</button>
+            <span id="cred-status" class="cred-status"></span>
+          </div>
+        </div>
+
+        <div class="wz-act">
+          <button id="back-to-1" class="btn btn-quiet" type="button">上一步</button>
+          <button id="to-step-3" class="btn btn-ink" type="button">下一步：签发</button>
+        </div>
+      </div>
+
+      <!-- 第 3 步 -->
+      <div class="wz-pane" data-step="3" hidden>
+        <h2 class="h2">确认一下</h2>
+        <p class="lede">点了开始，就去签发并写进 DSM。中间哪一步出错会停在那里，告诉你卡在哪。</p>
+
+        <dl class="recap" id="recap"></dl>
+
+        <div class="sws">
+          <label class="sw"><input type="checkbox" id="opt-default" checked><span class="sw-ui"></span><span class="sw-tx"><b>签发后设为 DSM 默认证书</b><small>桌面登录、网页服务都用这张</small></span></label>
+          <label class="sw"><input type="checkbox" id="opt-auto" checked><span class="sw-ui"></span><span class="sw-tx"><b>打开自动续期</b><small>到期前 30 天，每 12 小时看一次</small></span></label>
+        </div>
+
+        <div class="wz-act">
+          <button id="back-to-2" class="btn btn-quiet" type="button">上一步</button>
+          <button id="start-issue" class="btn btn-ink" type="button">开始签发</button>
+          <button id="enter-dashboard" class="btn btn-ink hidden" type="button">看仪表盘</button>
+        </div>
+
+        <p class="issue-msg" id="issue-msg" role="status"></p>
+        <div id="issue-progress" class="prog hidden">
+          <ol id="issue-steps"></ol>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── 仪表盘 ── -->
+  <main id="view-dashboard" class="dash hidden">
+
+    <section class="hero">
+      <div class="hero-l">
+        <p class="hero-lb" id="hero-lb">距离到期</p>
+        <div class="hero-count">
+          <div class="flap" id="flap" aria-label="还有 -- 天到期"></div>
+          <span class="hero-unit">天</span>
+        </div>
+        <p class="hero-sub"><span id="exp-date">—</span> 到期，签发于 <span id="iss-date">—</span></p>
+      </div>
+      <div class="hero-r">
+        <div class="hero-btns">
+          <button id="btn-renew" class="btn btn-cta btn-xl" type="button">立即续期</button>
+          <button id="btn-to-wizard" class="btn btn-quiet" type="button">改配置</button>
+        </div>
+        <p class="hero-note"><span class="dot"></span><span id="note-tx">—</span></p>
+      </div>
+    </section>
+
+    <section class="ruler" id="ruler" aria-hidden="true">
+      <div class="ruler-ticks"></div>
+      <div class="ruler-win"></div>
+      <div class="ruler-now"></div>
+      <span class="ruler-lb ruler-lb-now" id="rl-now">今天</span>
+      <span class="ruler-lb" id="rl-start">签发</span>
+      <span class="ruler-lb" id="rl-win">续期窗口</span>
+      <span class="ruler-lb ruler-lb-end" id="rl-end">到期</span>
+    </section>
+
+    <section class="facts">
+      <div class="fact">
+        <h3>写给了谁</h3>
+        <ul class="doms" id="dash-doms"></ul>
+      </div>
+      <div class="fact">
+        <h3>谁签的</h3>
+        <p class="fact-main" id="dash-ca">—</p>
+        <p class="fact-sub" id="fact-sub">—</p>
+      </div>
+      <div class="fact">
+        <h3>指纹 SHA-256</h3>
+        <p class="fp" id="fp"></p>
+        <button class="linkish" type="button" id="copy-fp">复制指纹</button>
+      </div>
+    </section>
+
+    <section class="low">
+      <div class="logbox">
+        <h3>最近做了什么</h3>
+        <div id="log" class="log"></div>
+      </div>
+      <aside class="side">
+        <label class="sw"><input type="checkbox" id="dash-auto-renew" checked><span class="sw-ui"></span><span class="sw-tx"><b>自动续期</b><small>到期前 30 天，每 12 小时看一次</small></span></label>
+        <label class="sw"><input type="checkbox" id="dash-auto-deploy" checked><span class="sw-ui"></span><span class="sw-tx"><b>设为 DSM 默认证书</b><small>签发 / 续期后自动替换</small></span></label>
+        <p class="side-note" id="side-note">—</p>
+      </aside>
+    </section>
+  </main>
+
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">这个页面需要 JavaScript。</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
