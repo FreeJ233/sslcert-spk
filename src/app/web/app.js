@@ -535,7 +535,8 @@
     const lines = (r && r.lines) || [];
     const logEl = $('#log');
     logEl.innerHTML = '';
-    lines.forEach((l) => {
+    // 后端按时间正序返回，这里倒过来显示：最新的在最上面
+    lines.slice().reverse().forEach((l) => {
       const div = document.createElement('div');
       div.className = 'log-line';
       div.innerHTML = `<span class="ts">${esc(l.t)}</span><span class="lv lv-${l.lv === 'ok' ? 'ok' : (l.lv === 'error' || l.lv === 'bad' ? 'err' : 'info')}"></span><span class="msg"></span>`;
