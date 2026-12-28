@@ -68,7 +68,7 @@ python3 build.py     # 需要 python3；生成 dist/sslcert_<VERSION>_{x86_64,ar
 
 ## 自动同步上游
 
-`.github/workflows/upstream-sync.yml` 每天 03:23（北京时间）检查一次上游
+`.github/workflows/upstream-sync.yml` 每月检查一次上游（北京时间每月 2 号 03:23）
 [acmesh-official/acme.sh](https://github.com/acmesh-official/acme.sh) 的 master：
 
 - 上游有变化 → 把 `acme.sh`、`dnsapi/`、`deploy/synology_dsm.sh` 同步进 `src/app/acme/`
