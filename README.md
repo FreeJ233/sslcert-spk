@@ -17,7 +17,7 @@
 
 ## 安装
 
-1. 在 [Releases](../../releases) 或 `dist/` 里下载对应架构的 spk：
+1. 在 [Releases](https://github.com/FreeJ233/sslcert-spk/releases) 或 `dist/` 里下载对应架构的 spk：
    - `sslcert_1.0.0-7_x86_64.spk` —— x86_64 机型（Intel / AMD）
    - `sslcert_1.0.0-7_armv8.spk` —— armv8 机型（ARM 64 位）
 2. 套件中心 → 右上「设置」→ 常规 → 信任级别 → 改成「任何发行者」（第三方套件必须）
