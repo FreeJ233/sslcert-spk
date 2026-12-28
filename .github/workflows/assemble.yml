@@ -1,0 +1,41 @@
+name: assemble-and-release
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".trigger/**"
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble large files from parts
+        run: bash tools/assemble.sh
+
+      - name: Commit assembled files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "chore: assemble large files, publish v1.0.0-7"
+            git push
+          fi
+
+      - name: Publish release with assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0-7 >/dev/null 2>&1; then
+            gh release upload v1.0.0-7 dist/sslcert_1.0.0-7_x86_64.spk dist/sslcert_1.0.0-7_armv8.spk --clobber
+          else
+            gh release create v1.0.0-7 dist/sslcert_1.0.0-7_x86_64.spk dist/sslcert_1.0.0-7_armv8.spk \
+              --title "v1.0.0-7" --notes-file tools/release-notes.md
+          fi
