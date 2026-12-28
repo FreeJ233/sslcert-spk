@@ -4,7 +4,7 @@ import os, tarfile, hashlib, time, io
 BASE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(BASE, "src")
 OUT = os.path.join(BASE, "dist")
-VERSION = "1.0.0-8"
+VERSION = "1.0.0-9"
 ARCHS = ["x86_64", "armv8"]
 DISPLAY = "到点"
 DESC = "到点 - 群晖 SSL 证书自动续期（DNS-01，支持阿里云/Cloudflare/DNSPod 等，泛域名、多域名）"
